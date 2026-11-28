@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2E2873">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="スタッツ">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>バスケ スタッツ記録</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=M+PLUS+1p:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#F2F3EE; --surface:#FFFFFF; --ink:#14213A; --muted:#5E6878; --line:#D8DCD2;
+  --board:#2E2873; --board-ink:#ECEAFB; --led:#FFB21A; --made:#1C8A57; --miss:#C23A2E;
+  --sel:#5B4BD6; --chip:#E7EAE1; --on-sel:#FFFFFF;
+  color-scheme:light;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px);
+  padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0E1420; --surface:#172030; --ink:#E7ECF3; --muted:#98A2B4; --line:#283346;
+    --board:#211C55; --board-ink:#ECEAFB; --led:#FFB21A; --made:#3DBA7E; --miss:#E86A5E;
+    --sel:#9385F5; --chip:#212B3C; --on-sel:#0E1420; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0E1420; --surface:#172030; --ink:#E7ECF3; --muted:#98A2B4; --line:#283346;
+  --board:#211C55; --board-ink:#ECEAFB; --led:#FFB21A; --made:#3DBA7E; --miss:#E86A5E;
+  --sel:#9385F5; --chip:#212B3C; --on-sel:#0E1420; color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);
+  font-family:"M PLUS 1p","Hiragino Sans","Yu Gothic","Noto Sans JP",system-ui,sans-serif;
+  font-size:15px;line-height:1.6;-webkit-tap-highlight-color:transparent}
+body.live::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--board)}
+.num{font-family:"Barlow Condensed","Arial Narrow",sans-serif;font-variant-numeric:tabular-nums}
+#app{max-width:760px;margin:0 auto;padding:0 16px 96px}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sel);outline-offset:2px}
+h1{font-size:22px;margin:20px 0 4px;font-weight:700}
+h2{font-size:17px;margin:24px 0 8px;font-weight:700}
+.sub{color:var(--muted);font-size:13px;margin:0}
+.btn{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 14px;font-weight:500}
+.btn.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.btn.danger{color:var(--miss)}
+.btn:disabled{opacity:.4;cursor:default}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.spacer{flex:1}
+
+/* bottom nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;background:var(--surface);border-top:1px solid var(--line);
+  display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px);z-index:20}
+nav.tabs button{flex:1;max-width:200px;border:0;background:none;padding:12px 4px 10px;font-size:13px;color:var(--muted);font-weight:500}
+nav.tabs button[aria-current="true"]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px 0 var(--sel)}
+
+/* game list */
+.games{list-style:none;padding:0;margin:12px 0 0}
+.game{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:14px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.game:first-child{border-top:1px solid var(--line)}
+.wl{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:14px;color:#fff}
+.wl.w{background:var(--made)} .wl.l{background:var(--miss)} .wl.d{background:var(--muted)}
+.game .opp{font-weight:700}
+.game .meta{color:var(--muted);font-size:12px}
+.game .sc{font-size:26px;font-weight:700;letter-spacing:.02em}
+.empty{padding:40px 8px;text-align:center;color:var(--muted)}
+
+/* scoreboard */
+.board{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--board);color:var(--board-ink);
+  margin:0 -16px;padding:10px 16px 12px}
+.board .top{display:flex;align-items:center;gap:8px;font-size:13px}
+.board .back{background:none;border:0;color:var(--board-ink);padding:6px 8px 6px 0;font-size:14px}
+.board .digits{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;margin-top:2px}
+.board .team{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .team.r{text-align:right}
+.board .big{font-size:56px;line-height:1;font-weight:700;color:var(--led);text-shadow:0 0 14px rgba(255,178,26,.35)}
+.board .big.us{text-align:left}.board .big.op{text-align:right}
+.board .dash{font-size:28px;opacity:.5;padding:0 10px}
+.qs{display:flex;gap:6px;margin-top:10px}
+.qs button{flex:1;border:1px solid rgba(232,236,244,.25);background:none;color:var(--board-ink);border-radius:8px;padding:6px 0;font-family:"Barlow Condensed",sans-serif;font-size:17px;font-weight:600}
+.qs button[aria-pressed="true"]{background:var(--led);color:#2E2873;border-color:var(--led)}
+
+.seg{display:flex;margin:14px 0 4px;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface)}
+.seg button{flex:1;border:0;background:none;padding:9px 0;font-weight:500;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:700}
+
+/* players */
+.label{font-size:12px;color:var(--muted);margin:14px 0 6px;font-weight:500}
+.chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.chip{border:2px solid transparent;background:var(--chip);border-radius:12px;padding:6px 4px 5px;text-align:center;line-height:1.15}
+.chip .no{font-family:"Barlow Condensed",sans-serif;font-size:28px;font-weight:700;display:block}
+.chip .nm{font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .pt{font-size:11px;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--sel);color:var(--on-sel);border-color:var(--sel)}
+.chip[aria-pressed="true"] .pt{color:inherit;opacity:.8}
+
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stats.other{grid-template-columns:repeat(3,1fr)}
+.sb{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:13px 4px;font-weight:700;font-size:15px}
+.sb.made{background:var(--made);border-color:var(--made);color:#fff}
+.sb.miss{color:var(--miss);border-color:var(--miss)}
+.sb:disabled{opacity:.35;cursor:default}
+.sb:active:not(:disabled){transform:scale(.97)}
+.oppbtns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.oppbtns .sb{font-family:"Barlow Condensed",sans-serif;font-size:20px}
+
+.log{list-style:none;margin:0;padding:0;font-size:13px}
+.log li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.log .q{color:var(--muted);width:28px}
+.log .x{margin-left:auto;border:0;background:none;color:var(--muted);padding:2px 8px;font-size:16px}
+
+/* tables */
+.scroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 -16px;padding:0 16px}
+table{border-collapse:collapse;width:100%;font-size:13px;white-space:nowrap}
+th,td{padding:8px 6px;text-align:right;border-bottom:1px solid var(--line)}
+th{font-size:11px;color:var(--muted);font-weight:500}
+th:first-child,td:first-child{text-align:left;position:sticky;left:0;background:var(--bg)}
+td.n{font-family:"Barlow Condensed",sans-serif;font-size:16px}
+td.pts{font-weight:700}
+tr.total td{font-weight:700;border-top:2px solid var(--ink)}
+tr.click{cursor:pointer}
+.qtab td,.qtab th{text-align:center}
+
+/* forms */
+.field{display:block;margin:12px 0}
+.field span{display:block;font-size:12px;color:var(--muted);margin-bottom:4px}
+.field input[type=text],.field input[type=date],.prow input{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:10px}
+.prow{display:grid;grid-template-columns:70px 1fr auto;gap:8px;margin:6px 0;align-items:center}
+.prow input{text-align:left}
+.check{display:flex;align-items:center;gap:8px;padding:6px 0}
+.check input{width:20px;height:20px}
+.checks{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:2px 12px}
+
+.modal{position:fixed;inset:0;background:rgba(10,14,22,.55);z-index:30;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:560px;max-height:90%;overflow:auto;border-radius:16px 16px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px))}
+@media (min-width:600px){.modal{align-items:center}.sheet{border-radius:16px}}
+
+.toast{position:fixed;left:50%;bottom:calc(80px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);
+  padding:8px 16px;border-radius:20px;font-size:14px;z-index:40;opacity:0;transition:opacity .15s;pointer-events:none}
+.toast.show{opacity:1}
+.status{font-size:12px;color:var(--muted)}
+.board .bstat{color:var(--board-ink);opacity:.7;margin-right:8px}
+.stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
+.stat-cards div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
+.stat-cards b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:28px;line-height:1.1}
+.stat-cards span{font-size:11px;color:var(--muted)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+(function(){
+'use strict';
+const $app = document.getElementById('app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); };
+
+const STAT = {
+  '2m':'2P成功','2x':'2P失敗','3m':'3P成功','3x':'3P失敗','fm':'FT成功','fx':'FT失敗',
+  'or':'Oリバウンド','dr':'Dリバウンド','as':'アシスト','st':'スティール','bk':'ブロック','to':'ターンオーバー','pf':'ファウル'
+};
+const qLabel = q => q <= 4 ? q + 'Q' : 'OT';
+
+let S = { roster:{ team:'', use3:false, players:[] }, games:{} };
+let ui = { tab:'games', gameId:null, gview:'rec', sel:null, modal:null, playerId:null };
+let store = { code:'', role:null, canWrite:false, sheetUrl:'', status:'idle', loading:false, offline:false };
+
+/* ---------- stats ---------- */
+function line(events, pid){
+  const c = {}; for (const e of events) if (e.p === pid) c[e.k] = (c[e.k] || 0) + 1;
+  const g = k => c[k] || 0;
+  const r = { m2:g('2m'), a2:g('2m')+g('2x'), m3:g('3m'), a3:g('3m')+g('3x'), fm:g('fm'), fa:g('fm')+g('fx'),
+    or:g('or'), dr:g('dr'), as:g('as'), st:g('st'), bk:g('bk'), to:g('to'), pf:g('pf') };
+  r.pts = r.m2*2 + r.m3*3 + r.fm; r.reb = r.or + r.dr; r.fgm = r.m2 + r.m3; r.fga = r.a2 + r.a3;
+  return r;
+}
+function score(g){
+  let us = 0, op = 0; const q = {};
+  for (const e of g.events){
+    let pts = 0, side;
+    if (e.p === 'opp'){ pts = +e.k.slice(1); side = 'op'; }
+    else { pts = e.k === '2m' ? 2 : e.k === '3m' ? 3 : e.k === 'fm' ? 1 : 0; side = 'us'; }
+    if (!pts) continue;
+    q[e.q] = q[e.q] || { us:0, op:0 }; q[e.q][side] += pts;
+    if (side === 'us') us += pts; else op += pts;
+  }
+  return { us, op, q };
+}
+const pct = (m, a) => a ? Math.round(m / a * 100) + '%' : '-';
+const avg = (v, n) => n ? (v / n).toFixed(1) : '-';
+const sortedGames = () => Object.values(S.games).sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.created || 0) - (a.created || 0));
+const sortedPlayers = list => [...list].sort((a, b) => (parseInt(a.no) || 999) - (parseInt(b.no) || 999));
+function playerName(pid){
+  const p = S.roster.players.find(x => x.id === pid); if (p) return p;
+  for (const g of Object.values(S.games)){ const s = (g.roster || []).find(x => x.id === pid); if (s) return s; }
+  return { no:'', name:'(削除済み)' };
+}
+
+/* ---------- storage ---------- */
+// ↓ Apps Scriptで発行した「ウェブアプリのURL」を貼り付けてください
+const API_URL = 'https://script.google.com/macros/s/AKfycbxb4nyfPWg6fAxMyzkK1QQz5mItECdq0Lyvz98FmGRShhcX6t4NU-XI5BKPBh6XYtF_ng/exec';
+
+const LS = 'bbstats.web.v1', LSQ = 'bbstats.web.queue', LSC = 'bbstats.web.code', LSR = 'bbstats.web.role';
+let Q = { roster:false, games:[], deleted:[] };
+function saveLocal(){ try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.setItem(LSQ, JSON.stringify(Q)); } catch(e){} }
+function loadLocal(){
+  try {
+    const v = JSON.parse(localStorage.getItem(LS) || 'null'); if (v && v.roster) S = { roster:v.roster, games:v.games || {} };
+    const q = JSON.parse(localStorage.getItem(LSQ) || 'null'); if (q) Q = { roster:!!q.roster, games:q.games || [], deleted:q.deleted || [] };
+    store.code = localStorage.getItem(LSC) || ''; store.role = localStorage.getItem(LSR) || null; store.canWrite = store.role === 'edit';
+  } catch(e){}
+}
+async function api(action, payload){
+  const res = await fetch(API_URL, { method:'POST', headers:{ 'Content-Type':'text/plain;charset=utf-8' },
+    body:JSON.stringify(Object.assign({ action, code:store.code }, payload || {})) });
+  const j = await res.json();
+  if (!j.ok){ const err = new Error(j.error || 'error'); err.code = j.error; throw err; }
+  return j;
+}
+const queued = () => Q.games.length + Q.deleted.length + (Q.roster ? 1 : 0);
+function setStatus(s){ store.status = s; document.querySelectorAll('.status').forEach(el => el.textContent = statusText()); }
+let flushTimer = null, flushing = false;
+function scheduleFlush(delay){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, delay ?? 1200); }
+async function flush(){
+  if (flushing || !store.canWrite || !store.code) return;
+  if (!queued()){ setStatus('idle'); return; }
+  flushing = true; setStatus('saving');
+  try {
+    if (Q.roster){ Q.roster = false; saveLocal(); try { await api('saveRoster', { roster:S.roster }); } catch(e){ Q.roster = true; saveLocal(); throw e; } }
+    while (Q.deleted.length){ await api('deleteGame', { id:Q.deleted[0] }); Q.deleted.shift(); saveLocal(); }
+    while (Q.games.length){
+      const id = Q.games[0]; const g = S.games[id]; const snap = g ? JSON.stringify(g) : null;
+      if (g) await api('saveGame', { game:g });
+      if (!S.games[id] || JSON.stringify(S.games[id]) === snap){ Q.games = Q.games.filter(x => x !== id); saveLocal(); }
+    }
+    store.offline = false; setStatus('idle');
+  } catch(e){
+    if (e.code === 'auth'){ flushing = false; logout('合言葉が変更されています。もう一度入力してください'); return; }
+    setStatus('error'); scheduleFlush(15000);
+  }
+  flushing = false;
+  if (queued() && store.status !== 'error') scheduleFlush(300);
+}
+function saveRoster(){ Q.roster = true; saveLocal(); scheduleFlush(0); }
+function saveGame(id){ if (!Q.games.includes(id)) Q.games.push(id); saveLocal(); setStatus('pending'); scheduleFlush(); }
+function deleteGame(id){ delete S.games[id]; Q.games = Q.games.filter(x => x !== id); Q.deleted.push(id); saveLocal(); scheduleFlush(0); }
+
+async function load(quiet){
+  if (!quiet){ store.loading = true; render(); }
+  try {
+    const j = await api('load');
+    store.role = j.role; store.canWrite = j.role === 'edit'; store.sheetUrl = j.sheetUrl || '';
+    try { localStorage.setItem(LSR, j.role); } catch(e){}
+    const games = j.data.games || {};
+    for (const id of Q.games) if (S.games[id]) games[id] = S.games[id];   // 未送信の記録を優先
+    for (const id of Q.deleted) delete games[id];
+    S = { roster: Q.roster ? S.roster : j.data.roster, games };
+    store.offline = false; saveLocal();
+  } catch(e){
+    if (e.code === 'auth'){ store.loading = false; logout('合言葉が変更されています。もう一度入力してください'); return; }
+    store.offline = true; if (!quiet) toast('サーバーに接続できません。端末内のデータを表示しています');
+  }
+  store.loading = false;
+  if (!store.canWrite && ui.gview === 'rec') ui.gview = 'box';
+  if (!(quiet && ui.gameId && ui.gview === 'rec')) render();
+  scheduleFlush(0);
+}
+async function login(code){
+  if (!code) return;
+  store.code = code;
+  try {
+    const j = await api('login');
+    store.role = j.role; store.canWrite = j.role === 'edit';
+    try { localStorage.setItem(LSC, code); localStorage.setItem(LSR, j.role); } catch(e){}
+    load();
+  } catch(e){
+    store.code = '';
+    toast(e.code === 'auth' ? '合言葉が違います' : 'サーバーに接続できません');
+  }
+}
+function logout(msg){
+  if (queued() && !msg && !confirm('まだ送信されていない記録があります。ログアウトすると消えます。よろしいですか？')) return;
+  try { [LS, LSQ, LSC, LSR].forEach(k => localStorage.removeItem(k)); } catch(e){}
+  S = { roster:{ team:'', use3:false, players:[] }, games:{} }; Q = { roster:false, games:[], deleted:[] };
+  store = { code:'', role:null, canWrite:false, sheetUrl:'', status:'idle', loading:false, offline:false };
+  ui = { tab:'games', gameId:null, gview:'rec', sel:null, modal:null, playerId:null };
+  render(); if (msg) toast(msg);
+}
+
+/* ---------- toast ---------- */
+let tt;
+function toast(msg){ const el = document.getElementById('toast'); el.textContent = msg; el.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => el.classList.remove('show'), 1400); }
+
+/* ---------- views ---------- */
+function navHTML(){
+  const t = (k, l) => `<button data-act="tab" data-v="${k}" aria-current="${ui.tab === k && !ui.gameId}">${l}</button>`;
+  return `<nav class="tabs">${t('games','試合')}${t('players','選手スタッツ')}${t('team','チーム設定')}</nav>`;
+}
+function statusText(){
+  if (store.offline && !queued()) return 'オフライン（端末内のデータを表示中）';
+  if (!store.canWrite) return '閲覧のみ';
+  if (store.status === 'saving' || (store.status === 'pending' && !store.offline)) return '保存中…';
+  if (queued()) return '未送信の記録あり（自動で再送します）';
+  return 'スプレッドシートに保存済み';
+}
+function viewLogin(){
+  return `<h1>バスケ スタッツ記録</h1><p class="sub">チームで共有している合言葉を入力してください。</p>
+    <label class="field"><span>合言葉</span><input type="password" id="l-code" autocomplete="current-password"></label>
+    <button class="btn primary" data-act="login">はじめる</button>`;
+}
+function viewGames(){
+  const games = sortedGames(); const team = S.roster.team || 'マイチーム';
+  let wins = 0, losses = 0;
+  for (const g of games){ const s = score(g); if (s.us > s.op) wins++; else if (s.us < s.op) losses++; }
+  let h = `<h1>${esc(team)}</h1><p class="sub">${games.length}試合 ${wins}勝${losses}敗</p>`;
+  h += `<div class="row" style="margin-top:14px">${store.canWrite ? '<button class="btn primary" data-act="newgame">試合を追加</button>' : ''}<button class="btn" data-act="reload">最新に更新</button><span class="spacer"></span><span class="status">${esc(statusText())}</span></div>`;
+  if (store.loading && !games.length) return h + `<div class="empty">読み込み中…</div>`;
+  if (!S.roster.players.length && store.canWrite){
+    h += `<div class="empty">まずは「チーム設定」でチーム名と選手を登録してください。<br><br><button class="btn" data-act="tab" data-v="team">選手を登録する</button></div>`;
+  } else if (!games.length){
+    h += `<div class="empty">まだ試合がありません。「試合を追加」から記録を始められます。</div>`;
+  } else {
+    h += '<ul class="games">' + games.map(g => {
+      const s = score(g); const r = s.us > s.op ? 'w' : s.us < s.op ? 'l' : 'd';
+      return `<li class="game" data-act="open" data-id="${esc(g.id)}" tabindex="0">
+        <span class="wl ${r}">${r === 'w' ? '勝' : r === 'l' ? '負' : '分'}</span>
+        <span><span class="opp">vs ${esc(g.opp || '相手未入力')}</span><br><span class="meta">${esc(g.date)}${g.venue ? '｜' + esc(g.venue) : ''}</span></span>
+        <span class="sc num">${s.us}-${s.op}</span></li>`;
+    }).join('') + '</ul>';
+  }
+  return h;
+}
+
+function viewGame(g){
+  const s = score(g); const team = S.roster.team || 'マイチーム';
+  const qs = [1,2,3,4,5].map(q => `<button data-act="q" data-v="${q}" aria-pressed="${g.q === q}">${qLabel(q)}</button>`).join('');
+  let h = `<div class="board">
+    <div class="top"><button class="back" data-act="back">← 一覧</button><span class="spacer"></span><span class="status bstat">${esc(statusText())}</span><span>${esc(g.date)}</span></div>
+    <div class="digits"><span class="team">${esc(team)}</span><span></span><span class="team r">${esc(g.opp || '相手')}</span></div>
+    <div class="digits"><span class="big us num">${s.us}</span><span class="dash">-</span><span class="big op num">${s.op}</span></div>
+    ${store.canWrite ? `<div class="qs">${qs}</div>` : ''}
+  </div>`;
+  if (store.canWrite) h += `<div class="seg"><button data-act="gview" data-v="rec" aria-pressed="${ui.gview === 'rec'}">記録する</button><button data-act="gview" data-v="box" aria-pressed="${ui.gview === 'box'}">ボックススコア</button></div>`;
+  h += (ui.gview === 'rec' && store.canWrite) ? viewRecord(g) : viewBox(g);
+  return h;
+}
+
+function viewRecord(g){
+  const roster = sortedPlayers(g.roster || []).filter(p => g.players.includes(p.id));
+  const sel = ui.sel && g.players.includes(ui.sel) ? ui.sel : null;
+  const dis = sel ? '' : 'disabled';
+  let h = `<div class="label">選手を選ぶ</div><div class="chips">` + roster.map(p => {
+    const l = line(g.events, p.id);
+    return `<button class="chip" data-act="sel" data-id="${esc(p.id)}" aria-pressed="${sel === p.id}">
+      <span class="no">${esc(p.no)}</span><span class="nm">${esc(p.name)}</span><span class="pt">${l.pts}点 ${l.pf ? 'F' + l.pf : ''}</span></button>`;
+  }).join('') + `</div>`;
+  const b = (k, cls) => `<button class="sb ${cls || ''}" data-act="stat" data-k="${k}" ${dis}>${STAT[k]}</button>`;
+  h += `<div class="label">シュート</div><div class="stats">${b('2m','made')}${b('2x','miss')}${S.roster.use3 ? b('3m','made') + b('3x','miss') : ''}${b('fm','made')}${b('fx','miss')}</div>`;
+  h += `<div class="label">その他</div><div class="stats other">${['or','dr','as','st','bk','to','pf'].map(k => b(k)).join('')}<button class="sb" data-act="undo" ${g.events.length ? '' : 'disabled'}>1つ戻す</button></div>`;
+  h += `<div class="label">相手の得点</div><div class="oppbtns">${[1,2,3].map(n => `<button class="sb" data-act="opp" data-v="${n}">+${n}</button>`).join('')}</div>`;
+  const recent = g.events.map((e, i) => ({ e, i })).slice(-10).reverse();
+  if (recent.length){
+    h += `<div class="label">直近の記録</div><ul class="log">` + recent.map(({ e, i }) => {
+      const who = e.p === 'opp' ? '相手' : (() => { const p = playerName(e.p); return '#' + p.no + ' ' + p.name; })();
+      const what = e.p === 'opp' ? '+' + e.k.slice(1) + '点' : STAT[e.k];
+      return `<li><span class="q num">${qLabel(e.q)}</span><span>${esc(who)}</span><span>${esc(what)}</span><button class="x" data-act="delev" data-i="${i}" aria-label="この記録を削除">×</button></li>`;
+    }).join('') + '</ul>';
+  }
+  return h;
+}
+
+function viewBox(g){
+  const s = score(g); const use3 = S.roster.use3 || g.events.some(e => e.k === '3m' || e.k === '3x');
+  const qs = [1,2,3,4,5].filter(q => q <= 4 || s.q[q]);
+  let h = `<h2>クォーター別</h2><div class="scroll"><table class="qtab"><tr><th></th>${qs.map(q => `<th>${qLabel(q)}</th>`).join('')}<th>計</th></tr>
+    <tr><td>${esc(S.roster.team || 'マイチーム')}</td>${qs.map(q => `<td class="n">${s.q[q] ? s.q[q].us : 0}</td>`).join('')}<td class="n pts">${s.us}</td></tr>
+    <tr><td>${esc(g.opp || '相手')}</td>${qs.map(q => `<td class="n">${s.q[q] ? s.q[q].op : 0}</td>`).join('')}<td class="n pts">${s.op}</td></tr></table></div>`;
+  const rows = sortedPlayers(g.roster || []).filter(p => g.players.includes(p.id));
+  const tot = line(g.events.filter(e => e.p !== 'opp').map(e => ({ ...e, p:'_' })), '_');
+  const cells = l => `<td class="n pts">${l.pts}</td><td class="n">${l.fgm}/${l.fga}</td>${use3 ? `<td class="n">${l.m3}/${l.a3}</td>` : ''}<td class="n">${l.fm}/${l.fa}</td><td class="n">${l.reb}</td><td class="n">${l.or}</td><td class="n">${l.as}</td><td class="n">${l.st}</td><td class="n">${l.bk}</td><td class="n">${l.to}</td><td class="n">${l.pf}</td>`;
+  h += `<h2>個人スタッツ</h2><div class="scroll"><table><tr><th>選手</th><th>得点</th><th>FG</th>${use3 ? '<th>3P</th>' : ''}<th>FT</th><th>リバ</th><th>うちO</th><th>アシ</th><th>スティ</th><th>ブロ</th><th>TO</th><th>ファウル</th></tr>`;
+  h += rows.map(p => `<tr><td>#${esc(p.no)} ${esc(p.name)}</td>${cells(line(g.events, p.id))}</tr>`).join('');
+  h += `<tr class="total"><td>チーム計</td>${cells(tot)}</tr></table></div>`;
+  h += `<p class="sub" style="margin-top:8px">FG成功率 ${pct(tot.fgm, tot.fga)}／FT成功率 ${pct(tot.fm, tot.fa)}</p>`;
+  if (store.canWrite){
+    h += `<h2>試合情報</h2>
+      <label class="field"><span>日付</span><input type="date" id="g-date" value="${esc(g.date)}"></label>
+      <label class="field"><span>対戦相手</span><input type="text" id="g-opp" value="${esc(g.opp)}"></label>
+      <label class="field"><span>大会名・会場</span><input type="text" id="g-venue" value="${esc(g.venue)}"></label>
+      <div class="row"><button class="btn primary" data-act="saveinfo">試合情報を保存</button><span class="spacer"></span><button class="btn danger" data-act="delgame">この試合を削除</button></div>`;
+  }
+  return h;
+}
+
+function seasonLine(pid){
+  const games = sortedGames().filter(g => g.players.includes(pid));
+  const t = line([], pid);
+  const per = games.map(g => { const l = line(g.events, pid); for (const k in t) t[k] += l[k]; return { g, l }; });
+  return { gp:games.length, t, per };
+}
+
+function viewPlayers(){
+  if (ui.playerId) return viewPlayer(ui.playerId);
+  const players = sortedPlayers(S.roster.players);
+  let h = `<h1>選手スタッツ</h1><p class="sub">通算と1試合平均。選手をタップすると試合ごとの記録を見られます。</p>`;
+  if (!players.length) return h + `<div class="empty">選手が登録されていません。</div>`;
+  h += `<div class="scroll" style="margin-top:12px"><table><tr><th>選手</th><th>試合</th><th>平均得点</th><th>総得点</th><th>平均リバ</th><th>平均アシ</th><th>平均スティ</th><th>FG%</th><th>FT%</th></tr>`;
+  h += players.map(p => { const { gp, t } = seasonLine(p.id);
+    return `<tr class="click" data-act="player" data-id="${esc(p.id)}" tabindex="0"><td>#${esc(p.no)} ${esc(p.name)}</td><td class="n">${gp}</td><td class="n pts">${avg(t.pts, gp)}</td><td class="n">${t.pts}</td><td class="n">${avg(t.reb, gp)}</td><td class="n">${avg(t.as, gp)}</td><td class="n">${avg(t.st, gp)}</td><td class="n">${pct(t.fgm, t.fga)}</td><td class="n">${pct(t.fm, t.fa)}</td></tr>`;
+  }).join('') + '</table></div>';
+  return h;
+}
+
+function viewPlayer(pid){
+  const p = playerName(pid); const { gp, t, per } = seasonLine(pid);
+  let h = `<div class="row" style="margin-top:14px"><button class="btn" data-act="plback">← 選手一覧</button></div>
+    <h1><span class="num" style="font-size:30px">#${esc(p.no)}</span> ${esc(p.name)}</h1><p class="sub">${gp}試合出場</p>
+    <div class="stat-cards"><div><b>${avg(t.pts, gp)}</b><span>平均得点</span></div><div><b>${avg(t.reb, gp)}</b><span>平均リバ</span></div><div><b>${avg(t.as, gp)}</b><span>平均アシ</span></div><div><b>${avg(t.st, gp)}</b><span>平均スティ</span></div></div>
+    <p class="sub" style="margin-top:8px">FG ${t.fgm}/${t.fga}（${pct(t.fgm, t.fga)}）／FT ${t.fm}/${t.fa}（${pct(t.fm, t.fa)}）／最多得点 ${per.length ? Math.max(...per.map(x => x.l.pts)) : 0}点</p>`;
+  if (!per.length) return h + `<div class="empty">出場した試合がまだありません。</div>`;
+  h += `<h2>試合ごとの記録</h2><div class="scroll"><table><tr><th>試合</th><th>得点</th><th>FG</th><th>FT</th><th>リバ</th><th>アシ</th><th>スティ</th><th>TO</th><th>ファウル</th></tr>`;
+  h += per.map(({ g, l }) => `<tr class="click" data-act="open" data-id="${esc(g.id)}" tabindex="0"><td>${esc(g.date.slice(5))} vs ${esc(g.opp)}</td><td class="n pts">${l.pts}</td><td class="n">${l.fgm}/${l.fga}</td><td class="n">${l.fm}/${l.fa}</td><td class="n">${l.reb}</td><td class="n">${l.as}</td><td class="n">${l.st}</td><td class="n">${l.to}</td><td class="n">${l.pf}</td></tr>`).join('');
+  return h + '</table></div>';
+}
+
+function viewTeam(){
+  const r = S.roster; const ro = store.canWrite ? '' : 'disabled';
+  let h = `<h1>チーム設定</h1><p class="sub">${esc(statusText())}</p>
+    <label class="field"><span>チーム名</span><input type="text" id="t-name" value="${esc(r.team)}" placeholder="例：多摩ミニバス" ${ro}></label>
+    <label class="check"><input type="checkbox" id="t-3p" ${r.use3 ? 'checked' : ''} ${ro}>3ポイントを記録する（ミニバスはオフのままでOK）</label>
+    <h2>選手</h2><div id="plist">`;
+  h += sortedPlayers(r.players).map(p => `<div class="prow" data-pid="${esc(p.id)}"><input type="text" inputmode="numeric" class="p-no num" value="${esc(p.no)}" placeholder="背番号" aria-label="背番号" ${ro}><input type="text" class="p-name" value="${esc(p.name)}" placeholder="名前" aria-label="名前" ${ro}>${store.canWrite ? `<button class="btn danger" data-act="delp" aria-label="削除">×</button>` : ''}</div>`).join('');
+  h += `</div>`;
+  if (store.canWrite) h += `<div class="row" style="margin-top:8px"><button class="btn" data-act="addp">選手を追加</button><span class="spacer"></span><button class="btn primary" data-act="saveteam">保存</button></div>`;
+  h += `<h2>データ</h2><p class="sub">記録はすべてGoogleスプレッドシートに保存されています。</p>
+    <div class="row" style="margin-top:8px">${/^https:\/\//.test(store.sheetUrl) ? `<a class="btn" href="${esc(store.sheetUrl)}" target="_blank" rel="noopener">スプレッドシートを開く</a>` : ''}<button class="btn" data-act="logout">この端末からログアウト</button></div>`;
+  return h;
+}
+
+function viewModal(){
+  if (ui.modal !== 'newgame') return '';
+  const ps = sortedPlayers(S.roster.players);
+  return `<div class="modal" data-act="closemodal"><div class="sheet" role="dialog" aria-modal="true" aria-label="試合を追加">
+    <h2 style="margin-top:0">試合を追加</h2>
+    <label class="field"><span>日付</span><input type="date" id="n-date" value="${today()}"></label>
+    <label class="field"><span>対戦相手</span><input type="text" id="n-opp" placeholder="例：△△ミニバス"></label>
+    <label class="field"><span>大会名・会場（任意）</span><input type="text" id="n-venue" placeholder="例：市民大会 1回戦"></label>
+    <div class="label">出場する選手</div><div class="checks">${ps.map(p => `<label class="check"><input type="checkbox" class="n-p" value="${esc(p.id)}" checked>#${esc(p.no)} ${esc(p.name)}</label>`).join('') || '<span class="sub">選手が未登録です</span>'}</div>
+    <div class="row" style="margin-top:16px"><button class="btn" data-act="closemodal">キャンセル</button><span class="spacer"></span><button class="btn primary" data-act="creategame">記録を始める</button></div>
+  </div></div>`;
+}
+
+function render(){
+  const g = ui.gameId && S.games[ui.gameId];
+  if (ui.gameId && !g) ui.gameId = null;
+  document.body.classList.toggle('live', !!g);
+  let h;
+  if (!API_URL) h = `<h1>初期設定が必要です</h1><p class="sub">index.html の API_URL に、Apps ScriptのウェブアプリURLを貼り付けてください。</p>`;
+  else if (!store.code) h = viewLogin();
+  else if (g) h = viewGame(g);
+  else if (ui.tab === 'players') h = viewPlayers();
+  else if (ui.tab === 'team') h = viewTeam();
+  else h = viewGames();
+  $app.innerHTML = h + (g || !store.code || !API_URL ? '' : navHTML()) + viewModal();
+}
+
+/* ---------- actions ---------- */
+function readTeamForm(keepEmpty){
+  const rows = [...document.querySelectorAll('#plist .prow')];
+  S.roster.team = document.getElementById('t-name').value.trim();
+  S.roster.use3 = document.getElementById('t-3p').checked;
+  S.roster.players = rows.map(r => ({ id:r.dataset.pid, no:r.querySelector('.p-no').value.trim(), name:r.querySelector('.p-name').value.trim() }))
+    .filter(p => keepEmpty || p.no || p.name);
+}
+function addEvent(g, e){ g.events.push({ ...e, q:g.q, t:Date.now() }); saveGame(g.id); render(); }
+
+document.addEventListener('click', ev => {
+  const el = ev.target.closest('[data-act]'); if (!el) return;
+  const act = el.dataset.act; const g = ui.gameId && S.games[ui.gameId];
+  if (act === 'closemodal' && el.classList.contains('modal') && ev.target !== el) return;
+  switch (act){
+    case 'tab': ui.tab = el.dataset.v; ui.gameId = null; ui.playerId = null; render(); window.scrollTo(0, 0); break;
+    case 'newgame':
+      if (!S.roster.players.length){ ui.tab = 'team'; render(); toast('先に選手を登録してください'); break; }
+      ui.modal = 'newgame'; render(); break;
+    case 'closemodal': ui.modal = null; render(); break;
+    case 'creategame': {
+      const id = uid(); const players = [...document.querySelectorAll('.n-p:checked')].map(i => i.value);
+      if (!players.length){ toast('出場する選手を選んでください'); break; }
+      S.games[id] = { id, created:Date.now(), date:document.getElementById('n-date').value || today(),
+        opp:document.getElementById('n-opp').value.trim(), venue:document.getElementById('n-venue').value.trim(),
+        players, roster:S.roster.players.map(p => ({ ...p })), q:1, events:[] };
+      saveGame(id); ui.modal = null; ui.gameId = id; ui.gview = 'rec'; ui.sel = null; render(); window.scrollTo(0, 0); break;
+    }
+    case 'open': ui.gameId = el.dataset.id; ui.gview = store.canWrite && ui.tab === 'games' ? 'rec' : 'box'; ui.sel = null; render(); window.scrollTo(0, 0); break;
+    case 'back': ui.gameId = null; render(); break;
+    case 'q': g.q = +el.dataset.v; saveGame(g.id); render(); break;
+    case 'gview': ui.gview = el.dataset.v; render(); break;
+    case 'sel': ui.sel = ui.sel === el.dataset.id ? null : el.dataset.id; render(); break;
+    case 'stat': {
+      if (!ui.sel) break; const k = el.dataset.k; addEvent(g, { p:ui.sel, k });
+      const p = playerName(ui.sel); toast('#' + p.no + ' ' + p.name + '　' + STAT[k]); break;
+    }
+    case 'opp': addEvent(g, { p:'opp', k:'o' + el.dataset.v }); toast('相手 +' + el.dataset.v); break;
+    case 'undo': if (g.events.length){ g.events.pop(); saveGame(g.id); render(); toast('1つ戻しました'); } break;
+    case 'delev': g.events.splice(+el.dataset.i, 1); saveGame(g.id); render(); toast('削除しました'); break;
+    case 'saveinfo':
+      g.date = document.getElementById('g-date').value || g.date; g.opp = document.getElementById('g-opp').value.trim(); g.venue = document.getElementById('g-venue').value.trim();
+      saveGame(g.id); render(); toast('試合情報を保存しました'); break;
+    case 'delgame': if (confirm('この試合の記録をすべて削除します。よろしいですか？')){ deleteGame(g.id); ui.gameId = null; render(); toast('試合を削除しました'); } break;
+    case 'player': ui.playerId = el.dataset.id; render(); window.scrollTo(0, 0); break;
+    case 'plback': ui.playerId = null; render(); break;
+    case 'addp': {
+      readTeamForm(true); S.roster.players.push({ id:uid(), no:'', name:'' });
+      render(); const ins = document.querySelectorAll('#plist .p-no'); if (ins.length) ins[ins.length - 1].focus(); break;
+    }
+    case 'delp': {
+      const row = el.closest('.prow'); const p = S.roster.players.find(x => x.id === row.dataset.pid);
+      if (p && (p.no || p.name) && !confirm('#' + p.no + ' ' + p.name + ' を選手リストから外します（過去の試合記録は残ります）')) break;
+      row.remove(); break;
+    }
+    case 'saveteam': readTeamForm(); saveRoster(); render(); toast('保存しました'); break;
+    case 'login': login(document.getElementById('l-code').value.trim()); break;
+    case 'reload': load(); break;
+    case 'logout': logout(); break;
+  }
+});
+document.addEventListener('keydown', ev => {
+  if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[tabindex="0"][data-act]')){ ev.preventDefault(); ev.target.click(); }
+  if (ev.key === 'Escape' && ui.modal){ ui.modal = null; render(); }
+  if (ev.key === 'Enter' && ev.target.id === 'l-code') login(ev.target.value.trim());
+});
+
+loadLocal();
+render();
+if (API_URL && store.code) load(Object.keys(S.games).length > 0 || S.roster.players.length > 0);
+window.addEventListener('online', () => scheduleFlush(0));
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible' && API_URL && store.code && !(ui.gameId && ui.gview === 'rec')) load(true);
+});
+})();
+</script>
+</body>
+</html>
