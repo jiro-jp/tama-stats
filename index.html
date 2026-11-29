@@ -97,6 +97,10 @@ nav.tabs button[aria-current="true"]{color:var(--ink);font-weight:700;box-shadow
 /* players */
 .label{font-size:12px;color:var(--muted);margin:14px 0 6px;font-weight:500}
 .chips{display:grid;grid-template-columns:repeat(auto-fill,minmax(76px,1fr));gap:8px}
+.chips.court{grid-template-columns:repeat(5,1fr);gap:6px}
+.chips.court .chip{padding:6px 2px 5px}
+.btn.small{padding:5px 10px;font-size:13px}
+.label.row{flex-wrap:nowrap}
 .chip{border:2px solid transparent;background:var(--chip);border-radius:12px;padding:6px 4px 5px;text-align:center;line-height:1.15}
 .chip .no{font-family:"Barlow Condensed",sans-serif;font-size:28px;font-weight:700;display:block}
 .chip .nm{font-size:11px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -149,7 +153,8 @@ tr.click{cursor:pointer}
   padding:8px 16px;border-radius:20px;font-size:14px;z-index:40;opacity:0;transition:opacity .15s;pointer-events:none}
 .toast.show{opacity:1}
 .status{font-size:12px;color:var(--muted)}
-.board .bstat{color:var(--board-ink);opacity:.7;margin-right:8px}
+.board .bstat{color:var(--board-ink);opacity:.7;white-space:nowrap}
+.board .bdate{font-size:16px;white-space:nowrap}
 .stat-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}
 .stat-cards div{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px;text-align:center}
 .stat-cards b{display:block;font-family:"Barlow Condensed",sans-serif;font-size:28px;line-height:1.1}
@@ -173,6 +178,11 @@ const STAT = {
   'or':'Oリバウンド','dr':'Dリバウンド','as':'アシスト','st':'スティール','bk':'ブロック','to':'ターンオーバー','pf':'ファウル'
 };
 const qLabel = q => q <= 4 ? q + 'Q' : 'OT';
+function normDate(v){
+  const m = String(v || '').match(/(\d{4})\D(\d{1,2})\D(\d{1,2})/);
+  return m ? m[1] + '-' + m[2].padStart(2, '0') + '-' + m[3].padStart(2, '0') : '';
+}
+function fixGame(g){ if (!g) return g; g.date = normDate(g.date) || normDate(g.created ? new Date(g.created).toISOString() : '') || today(); if (!Array.isArray(g.court)) g.court = null; return g; }
 
 let S = { roster:{ team:'', use3:false, players:[] }, games:{} };
 let ui = { tab:'games', gameId:null, gview:'rec', sel:null, modal:null, playerId:null };
@@ -218,7 +228,7 @@ let Q = { roster:false, games:[], deleted:[] };
 function saveLocal(){ try { localStorage.setItem(LS, JSON.stringify(S)); localStorage.setItem(LSQ, JSON.stringify(Q)); } catch(e){} }
 function loadLocal(){
   try {
-    const v = JSON.parse(localStorage.getItem(LS) || 'null'); if (v && v.roster) S = { roster:v.roster, games:v.games || {} };
+    const v = JSON.parse(localStorage.getItem(LS) || 'null'); if (v && v.roster){ S = { roster:v.roster, games:v.games || {} }; for (const id in S.games) fixGame(S.games[id]); }
     const q = JSON.parse(localStorage.getItem(LSQ) || 'null'); if (q) Q = { roster:!!q.roster, games:q.games || [], deleted:q.deleted || [] };
     store.code = localStorage.getItem(LSC) || ''; store.role = localStorage.getItem(LSR) || null; store.canWrite = store.role === 'edit';
   } catch(e){}
@@ -231,7 +241,7 @@ async function api(action, payload){
   return j;
 }
 const queued = () => Q.games.length + Q.deleted.length + (Q.roster ? 1 : 0);
-function setStatus(s){ store.status = s; document.querySelectorAll('.status').forEach(el => el.textContent = statusText()); }
+function setStatus(s){ store.status = s; document.querySelectorAll('.status').forEach(el => el.textContent = el.dataset.short ? statusShort() : statusText()); }
 let flushTimer = null, flushing = false;
 function scheduleFlush(delay){ clearTimeout(flushTimer); flushTimer = setTimeout(flush, delay ?? 1200); }
 async function flush(){
@@ -267,6 +277,7 @@ async function load(quiet){
     const games = j.data.games || {};
     for (const id of Q.games) if (S.games[id]) games[id] = S.games[id];   // 未送信の記録を優先
     for (const id of Q.deleted) delete games[id];
+    for (const id in games) fixGame(games[id]);
     S = { roster: Q.roster ? S.roster : j.data.roster, games };
     store.offline = false; saveLocal();
   } catch(e){
@@ -275,7 +286,8 @@ async function load(quiet){
   }
   store.loading = false;
   if (!store.canWrite && ui.gview === 'rec') ui.gview = 'box';
-  if (!(quiet && ui.gameId && ui.gview === 'rec')) render();
+  const editing = document.activeElement && /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (!(quiet && (ui.gameId || editing))) render();
   scheduleFlush(0);
 }
 async function login(code){
@@ -316,6 +328,12 @@ function statusText(){
   if (queued()) return '未送信の記録あり（自動で再送します）';
   return 'スプレッドシートに保存済み';
 }
+function statusShort(){
+  if (!store.canWrite) return '閲覧のみ';
+  if (store.status === 'saving' || (store.status === 'pending' && !store.offline)) return '保存中…';
+  if (queued()) return '未送信あり';
+  return '保存済み';
+}
 function viewLogin(){
   return `<h1>バスケ スタッツ記録</h1><p class="sub">チームで共有している合言葉を入力してください。</p>
     <label class="field"><span>合言葉</span><input type="password" id="l-code" autocomplete="current-password"></label>
@@ -348,7 +366,7 @@ function viewGame(g){
   const s = score(g); const team = S.roster.team || 'マイチーム';
   const qs = [1,2,3,4,5].map(q => `<button data-act="q" data-v="${q}" aria-pressed="${g.q === q}">${qLabel(q)}</button>`).join('');
   let h = `<div class="board">
-    <div class="top"><button class="back" data-act="back">← 一覧</button><span class="spacer"></span><span class="status bstat">${esc(statusText())}</span><span>${esc(g.date)}</span></div>
+    <div class="top"><button class="back" data-act="back">← 一覧</button><span class="bdate num">${esc(g.date)}</span><span class="spacer"></span><span class="status bstat" data-short="1">${esc(statusShort())}</span></div>
     <div class="digits"><span class="team">${esc(team)}</span><span></span><span class="team r">${esc(g.opp || '相手')}</span></div>
     <div class="digits"><span class="big us num">${s.us}</span><span class="dash">-</span><span class="big op num">${s.op}</span></div>
     ${store.canWrite ? `<div class="qs">${qs}</div>` : ''}
@@ -360,13 +378,22 @@ function viewGame(g){
 
 function viewRecord(g){
   const roster = sortedPlayers(g.roster || []).filter(p => g.players.includes(p.id));
-  const sel = ui.sel && g.players.includes(ui.sel) ? ui.sel : null;
+  const court = (g.court || []).filter(id => g.players.includes(id));
+  const subMode = ui.sub || !court.length;
+  const sel = ui.sel && court.includes(ui.sel) && !subMode ? ui.sel : null;
   const dis = sel ? '' : 'disabled';
-  let h = `<div class="label">選手を選ぶ</div><div class="chips">` + roster.map(p => {
-    const l = line(g.events, p.id);
-    return `<button class="chip" data-act="sel" data-id="${esc(p.id)}" aria-pressed="${sel === p.id}">
-      <span class="no">${esc(p.no)}</span><span class="nm">${esc(p.name)}</span><span class="pt">${l.pts}点 ${l.pf ? 'F' + l.pf : ''}</span></button>`;
-  }).join('') + `</div>`;
+  const chip = (p, pressed, act) => { const l = line(g.events, p.id);
+    return `<button class="chip" data-act="${act}" data-id="${esc(p.id)}" aria-pressed="${pressed}">
+      <span class="no">${esc(p.no)}</span><span class="nm">${esc(p.name)}</span><span class="pt">${l.pts}点${l.pf ? ' F' + l.pf : ''}</span></button>`; };
+  let h;
+  if (subMode){
+    h = `<div class="label row"><span>${court.length ? 'メンバー交代' : 'スタメンを選ぶ'}：コートに出る選手をタップ（${court.length}/5人）</span></div>
+      <div class="chips">${roster.map(p => chip(p, court.includes(p.id), 'court')).join('')}</div>
+      <div class="row" style="margin-top:10px"><span class="spacer"></span><button class="btn primary" data-act="subdone" ${court.length ? '' : 'disabled'}>決定</button></div>`;
+    return h;
+  }
+  h = `<div class="label row"><span>コート上の選手</span><span class="spacer"></span><button class="btn small" data-act="sub">メンバー交代</button></div>
+    <div class="chips court">${roster.filter(p => court.includes(p.id)).map(p => chip(p, sel === p.id, 'sel')).join('')}</div>`;
   const b = (k, cls) => `<button class="sb ${cls || ''}" data-act="stat" data-k="${k}" ${dis}>${STAT[k]}</button>`;
   h += `<div class="label">シュート</div><div class="stats">${b('2m','made')}${b('2x','miss')}${S.roster.use3 ? b('3m','made') + b('3x','miss') : ''}${b('fm','made')}${b('fx','miss')}</div>`;
   h += `<div class="label">その他</div><div class="stats other">${['or','dr','as','st','bk','to','pf'].map(k => b(k)).join('')}<button class="sb" data-act="undo" ${g.events.length ? '' : 'disabled'}>1つ戻す</button></div>`;
@@ -397,10 +424,11 @@ function viewBox(g){
   h += `<p class="sub" style="margin-top:8px">FG成功率 ${pct(tot.fgm, tot.fga)}／FT成功率 ${pct(tot.fm, tot.fa)}</p>`;
   if (store.canWrite){
     h += `<h2>試合情報</h2>
-      <label class="field"><span>日付</span><input type="date" id="g-date" value="${esc(g.date)}"></label>
+      <label class="field"><span>日付</span><input type="date" id="g-date" value="${esc(normDate(g.date))}"></label>
       <label class="field"><span>対戦相手</span><input type="text" id="g-opp" value="${esc(g.opp)}"></label>
       <label class="field"><span>大会名・会場</span><input type="text" id="g-venue" value="${esc(g.venue)}"></label>
-      <div class="row"><button class="btn primary" data-act="saveinfo">試合情報を保存</button><span class="spacer"></span><button class="btn danger" data-act="delgame">この試合を削除</button></div>`;
+      <p class="sub">変更すると自動で保存されます。</p>
+      <div class="row" style="margin-top:12px"><span class="spacer"></span><button class="btn danger" data-act="delgame">この試合を削除</button></div>`;
   }
   return h;
 }
@@ -458,7 +486,7 @@ function viewModal(){
     <label class="field"><span>日付</span><input type="date" id="n-date" value="${today()}"></label>
     <label class="field"><span>対戦相手</span><input type="text" id="n-opp" placeholder="例：△△ミニバス"></label>
     <label class="field"><span>大会名・会場（任意）</span><input type="text" id="n-venue" placeholder="例：市民大会 1回戦"></label>
-    <div class="label">出場する選手</div><div class="checks">${ps.map(p => `<label class="check"><input type="checkbox" class="n-p" value="${esc(p.id)}" checked>#${esc(p.no)} ${esc(p.name)}</label>`).join('') || '<span class="sub">選手が未登録です</span>'}</div>
+    <div class="label">ベンチ入りする選手</div><div class="checks">${ps.map(p => `<label class="check"><input type="checkbox" class="n-p" value="${esc(p.id)}" checked>#${esc(p.no)} ${esc(p.name)}</label>`).join('') || '<span class="sub">選手が未登録です</span>'}</div>
     <div class="row" style="margin-top:16px"><button class="btn" data-act="closemodal">キャンセル</button><span class="spacer"></span><button class="btn primary" data-act="creategame">記録を始める</button></div>
   </div></div>`;
 }
@@ -499,17 +527,26 @@ document.addEventListener('click', ev => {
     case 'closemodal': ui.modal = null; render(); break;
     case 'creategame': {
       const id = uid(); const players = [...document.querySelectorAll('.n-p:checked')].map(i => i.value);
-      if (!players.length){ toast('出場する選手を選んでください'); break; }
-      S.games[id] = { id, created:Date.now(), date:document.getElementById('n-date').value || today(),
+      if (!players.length){ toast('ベンチ入りする選手を選んでください'); break; }
+      S.games[id] = { id, created:Date.now(), date:normDate(document.getElementById('n-date').value) || today(),
         opp:document.getElementById('n-opp').value.trim(), venue:document.getElementById('n-venue').value.trim(),
-        players, roster:S.roster.players.map(p => ({ ...p })), q:1, events:[] };
-      saveGame(id); ui.modal = null; ui.gameId = id; ui.gview = 'rec'; ui.sel = null; render(); window.scrollTo(0, 0); break;
+        players, court:[], roster:S.roster.players.map(p => ({ ...p })), q:1, events:[] };
+      saveGame(id); ui.modal = null; ui.gameId = id; ui.gview = 'rec'; ui.sel = null; ui.sub = false; render(); window.scrollTo(0, 0); break;
     }
-    case 'open': ui.gameId = el.dataset.id; ui.gview = store.canWrite && ui.tab === 'games' ? 'rec' : 'box'; ui.sel = null; render(); window.scrollTo(0, 0); break;
+    case 'open': ui.gameId = el.dataset.id; ui.gview = store.canWrite && ui.tab === 'games' ? 'rec' : 'box'; ui.sel = null; ui.sub = false; render(); window.scrollTo(0, 0); break;
     case 'back': ui.gameId = null; render(); break;
     case 'q': g.q = +el.dataset.v; saveGame(g.id); render(); break;
     case 'gview': ui.gview = el.dataset.v; render(); break;
     case 'sel': ui.sel = ui.sel === el.dataset.id ? null : el.dataset.id; render(); break;
+    case 'sub': ui.sub = true; ui.sel = null; render(); break;
+    case 'court': {
+      ui.sub = true; const id = el.dataset.id; g.court = (g.court || []).filter(x => g.players.includes(x));
+      if (g.court.includes(id)) g.court = g.court.filter(x => x !== id);
+      else if (g.court.length >= 5){ toast('コートに出られるのは5人までです'); break; }
+      else g.court.push(id);
+      saveGame(g.id); render(); break;
+    }
+    case 'subdone': ui.sub = false; render(); break;
     case 'stat': {
       if (!ui.sel) break; const k = el.dataset.k; addEvent(g, { p:ui.sel, k });
       const p = playerName(ui.sel); toast('#' + p.no + ' ' + p.name + '　' + STAT[k]); break;
@@ -517,9 +554,6 @@ document.addEventListener('click', ev => {
     case 'opp': addEvent(g, { p:'opp', k:'o' + el.dataset.v }); toast('相手 +' + el.dataset.v); break;
     case 'undo': if (g.events.length){ g.events.pop(); saveGame(g.id); render(); toast('1つ戻しました'); } break;
     case 'delev': g.events.splice(+el.dataset.i, 1); saveGame(g.id); render(); toast('削除しました'); break;
-    case 'saveinfo':
-      g.date = document.getElementById('g-date').value || g.date; g.opp = document.getElementById('g-opp').value.trim(); g.venue = document.getElementById('g-venue').value.trim();
-      saveGame(g.id); render(); toast('試合情報を保存しました'); break;
     case 'delgame': if (confirm('この試合の記録をすべて削除します。よろしいですか？')){ deleteGame(g.id); ui.gameId = null; render(); toast('試合を削除しました'); } break;
     case 'player': ui.playerId = el.dataset.id; render(); window.scrollTo(0, 0); break;
     case 'plback': ui.playerId = null; render(); break;
@@ -537,6 +571,17 @@ document.addEventListener('click', ev => {
     case 'reload': load(); break;
     case 'logout': logout(); break;
   }
+});
+document.addEventListener('change', ev => {
+  const g = ui.gameId && S.games[ui.gameId]; if (!g || !store.canWrite) return;
+  const id = ev.target.id;
+  if (id === 'g-date'){ const d = normDate(ev.target.value); if (!d){ ev.target.value = g.date; toast('日付は空にできません'); return; } g.date = d; }
+  else if (id === 'g-opp') g.opp = ev.target.value.trim();
+  else if (id === 'g-venue') g.venue = ev.target.value.trim();
+  else return;
+  saveGame(g.id); toast('保存しました');
+  const bd = document.querySelector('.bdate'); if (bd) bd.textContent = g.date;
+  const bo = document.querySelector('.board .team.r'); if (bo) bo.textContent = g.opp || '相手';
 });
 document.addEventListener('keydown', ev => {
   if ((ev.key === 'Enter' || ev.key === ' ') && ev.target.matches('[tabindex="0"][data-act]')){ ev.preventDefault(); ev.target.click(); }
