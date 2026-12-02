@@ -415,13 +415,16 @@ function viewBox(g){
   let h = `<h2>クォーター別</h2><div class="scroll"><table class="qtab"><tr><th></th>${qs.map(q => `<th>${qLabel(q)}</th>`).join('')}<th>計</th></tr>
     <tr><td>${esc(S.roster.team || 'マイチーム')}</td>${qs.map(q => `<td class="n">${s.q[q] ? s.q[q].us : 0}</td>`).join('')}<td class="n pts">${s.us}</td></tr>
     <tr><td>${esc(g.opp || '相手')}</td>${qs.map(q => `<td class="n">${s.q[q] ? s.q[q].op : 0}</td>`).join('')}<td class="n pts">${s.op}</td></tr></table></div>`;
-  const rows = sortedPlayers(g.roster || []).filter(p => g.players.includes(p.id));
+  const benchAll = sortedPlayers(g.roster || []).filter(p => g.players.includes(p.id));
+  const rows = benchAll.filter(p => played(g, p.id));
+  const dnp = benchAll.filter(p => !played(g, p.id));
   const tot = line(g.events.filter(e => e.p !== 'opp').map(e => ({ ...e, p:'_' })), '_');
   const cells = l => `<td class="n pts">${l.pts}</td><td class="n">${l.fgm}/${l.fga}</td>${use3 ? `<td class="n">${l.m3}/${l.a3}</td>` : ''}<td class="n">${l.fm}/${l.fa}</td><td class="n">${l.reb}</td><td class="n">${l.or}</td><td class="n">${l.as}</td><td class="n">${l.st}</td><td class="n">${l.bk}</td><td class="n">${l.to}</td><td class="n">${l.pf}</td>`;
   h += `<h2>個人スタッツ</h2><div class="scroll"><table><tr><th>選手</th><th>得点</th><th>FG</th>${use3 ? '<th>3P</th>' : ''}<th>FT</th><th>リバ</th><th>うちO</th><th>アシ</th><th>スティ</th><th>ブロ</th><th>TO</th><th>ファウル</th></tr>`;
   h += rows.map(p => `<tr><td>#${esc(p.no)} ${esc(p.name)}</td>${cells(line(g.events, p.id))}</tr>`).join('');
   h += `<tr class="total"><td>チーム計</td>${cells(tot)}</tr></table></div>`;
   h += `<p class="sub" style="margin-top:8px">FG成功率 ${pct(tot.fgm, tot.fga)}／FT成功率 ${pct(tot.fm, tot.fa)}</p>`;
+  if (dnp.length) h += `<p class="sub">出場なし：${dnp.map(p => '#' + esc(p.no) + ' ' + esc(p.name)).join('、')}</p>`;
   if (store.canWrite){
     h += `<h2>試合情報</h2>
       <label class="field"><span>日付</span><input type="date" id="g-date" value="${esc(normDate(g.date))}"></label>
@@ -433,29 +436,34 @@ function viewBox(g){
   return h;
 }
 
+// 出場 = 一度でもコートに立った（過去の試合は何かしらのスタッツが記録されている）
+function played(g, pid){
+  return (g.played || []).includes(pid) || (g.court || []).includes(pid) || g.events.some(e => e.p === pid);
+}
 function seasonLine(pid){
-  const games = sortedGames().filter(g => g.players.includes(pid));
+  const bench = sortedGames().filter(g => g.players.includes(pid));
+  const games = bench.filter(g => played(g, pid));
   const t = line([], pid);
   const per = games.map(g => { const l = line(g.events, pid); for (const k in t) t[k] += l[k]; return { g, l }; });
-  return { gp:games.length, t, per };
+  return { gp:games.length, bench:bench.length, t, per };
 }
 
 function viewPlayers(){
   if (ui.playerId) return viewPlayer(ui.playerId);
   const players = sortedPlayers(S.roster.players);
-  let h = `<h1>選手スタッツ</h1><p class="sub">通算と1試合平均。選手をタップすると試合ごとの記録を見られます。</p>`;
+  let h = `<h1>選手スタッツ</h1><p class="sub">平均は出場した試合数で計算しています（一度でもコートに立てば出場）。選手をタップすると試合ごとの記録を見られます。</p>`;
   if (!players.length) return h + `<div class="empty">選手が登録されていません。</div>`;
-  h += `<div class="scroll" style="margin-top:12px"><table><tr><th>選手</th><th>試合</th><th>平均得点</th><th>総得点</th><th>平均リバ</th><th>平均アシ</th><th>平均スティ</th><th>FG%</th><th>FT%</th></tr>`;
-  h += players.map(p => { const { gp, t } = seasonLine(p.id);
-    return `<tr class="click" data-act="player" data-id="${esc(p.id)}" tabindex="0"><td>#${esc(p.no)} ${esc(p.name)}</td><td class="n">${gp}</td><td class="n pts">${avg(t.pts, gp)}</td><td class="n">${t.pts}</td><td class="n">${avg(t.reb, gp)}</td><td class="n">${avg(t.as, gp)}</td><td class="n">${avg(t.st, gp)}</td><td class="n">${pct(t.fgm, t.fga)}</td><td class="n">${pct(t.fm, t.fa)}</td></tr>`;
+  h += `<div class="scroll" style="margin-top:12px"><table><tr><th>選手</th><th>出場</th><th>ベンチ</th><th>平均得点</th><th>総得点</th><th>平均リバ</th><th>平均アシ</th><th>平均スティ</th><th>FG%</th><th>FT%</th></tr>`;
+  h += players.map(p => { const { gp, bench, t } = seasonLine(p.id);
+    return `<tr class="click" data-act="player" data-id="${esc(p.id)}" tabindex="0"><td>#${esc(p.no)} ${esc(p.name)}</td><td class="n">${gp}</td><td class="n">${bench}</td><td class="n pts">${avg(t.pts, gp)}</td><td class="n">${t.pts}</td><td class="n">${avg(t.reb, gp)}</td><td class="n">${avg(t.as, gp)}</td><td class="n">${avg(t.st, gp)}</td><td class="n">${pct(t.fgm, t.fga)}</td><td class="n">${pct(t.fm, t.fa)}</td></tr>`;
   }).join('') + '</table></div>';
   return h;
 }
 
 function viewPlayer(pid){
-  const p = playerName(pid); const { gp, t, per } = seasonLine(pid);
+  const p = playerName(pid); const { gp, bench, t, per } = seasonLine(pid);
   let h = `<div class="row" style="margin-top:14px"><button class="btn" data-act="plback">← 選手一覧</button></div>
-    <h1><span class="num" style="font-size:30px">#${esc(p.no)}</span> ${esc(p.name)}</h1><p class="sub">${gp}試合出場</p>
+    <h1><span class="num" style="font-size:30px">#${esc(p.no)}</span> ${esc(p.name)}</h1><p class="sub">${gp}試合出場（ベンチ入り${bench}試合）</p>
     <div class="stat-cards"><div><b>${avg(t.pts, gp)}</b><span>平均得点</span></div><div><b>${avg(t.reb, gp)}</b><span>平均リバ</span></div><div><b>${avg(t.as, gp)}</b><span>平均アシ</span></div><div><b>${avg(t.st, gp)}</b><span>平均スティ</span></div></div>
     <p class="sub" style="margin-top:8px">FG ${t.fgm}/${t.fga}（${pct(t.fgm, t.fga)}）／FT ${t.fm}/${t.fa}（${pct(t.fm, t.fa)}）／最多得点 ${per.length ? Math.max(...per.map(x => x.l.pts)) : 0}点</p>`;
   if (!per.length) return h + `<div class="empty">出場した試合がまだありません。</div>`;
@@ -530,7 +538,7 @@ document.addEventListener('click', ev => {
       if (!players.length){ toast('ベンチ入りする選手を選んでください'); break; }
       S.games[id] = { id, created:Date.now(), date:normDate(document.getElementById('n-date').value) || today(),
         opp:document.getElementById('n-opp').value.trim(), venue:document.getElementById('n-venue').value.trim(),
-        players, court:[], roster:S.roster.players.map(p => ({ ...p })), q:1, events:[] };
+        players, court:[], played:[], roster:S.roster.players.map(p => ({ ...p })), q:1, events:[] };
       saveGame(id); ui.modal = null; ui.gameId = id; ui.gview = 'rec'; ui.sel = null; ui.sub = false; render(); window.scrollTo(0, 0); break;
     }
     case 'open': ui.gameId = el.dataset.id; ui.gview = store.canWrite && ui.tab === 'games' ? 'rec' : 'box'; ui.sel = null; ui.sub = false; render(); window.scrollTo(0, 0); break;
@@ -543,7 +551,7 @@ document.addEventListener('click', ev => {
       ui.sub = true; const id = el.dataset.id; g.court = (g.court || []).filter(x => g.players.includes(x));
       if (g.court.includes(id)) g.court = g.court.filter(x => x !== id);
       else if (g.court.length >= 5){ toast('コートに出られるのは5人までです'); break; }
-      else g.court.push(id);
+      else { g.court.push(id); g.played = g.played || []; if (!g.played.includes(id)) g.played.push(id); }
       saveGame(g.id); render(); break;
     }
     case 'subdone': ui.sub = false; render(); break;
