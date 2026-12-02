@@ -398,9 +398,9 @@ function viewRecord(g){
   h += `<div class="label">シュート</div><div class="stats">${b('2m','made')}${b('2x','miss')}${S.roster.use3 ? b('3m','made') + b('3x','miss') : ''}${b('fm','made')}${b('fx','miss')}</div>`;
   h += `<div class="label">その他</div><div class="stats other">${['or','dr','as','st','bk','to','pf'].map(k => b(k)).join('')}<button class="sb" data-act="undo" ${g.events.length ? '' : 'disabled'}>1つ戻す</button></div>`;
   h += `<div class="label">相手の得点</div><div class="oppbtns">${[1,2,3].map(n => `<button class="sb" data-act="opp" data-v="${n}">+${n}</button>`).join('')}</div>`;
-  const recent = g.events.map((e, i) => ({ e, i })).slice(-10).reverse();
+  const all = g.events.map((e, i) => ({ e, i })); const recent = (ui.allLog ? all : all.slice(-10)).reverse();
   if (recent.length){
-    h += `<div class="label">直近の記録</div><ul class="log">` + recent.map(({ e, i }) => {
+    h += `<div class="label row"><span>${ui.allLog ? 'すべての記録（' + all.length + '件）' : '直近の記録'}</span><span class="spacer"></span>${all.length > 10 ? `<button class="btn small" data-act="alllog">${ui.allLog ? '直近10件だけ表示' : 'すべて表示'}</button>` : ''}</div><ul class="log">` + recent.map(({ e, i }) => {
       const who = e.p === 'opp' ? '相手' : (() => { const p = playerName(e.p); return '#' + p.no + ' ' + p.name; })();
       const what = e.p === 'opp' ? '+' + e.k.slice(1) + '点' : STAT[e.k];
       return `<li><span class="q num">${qLabel(e.q)}</span><span>${esc(who)}</span><span>${esc(what)}</span><button class="x" data-act="delev" data-i="${i}" aria-label="この記録を削除">×</button></li>`;
@@ -555,13 +555,17 @@ document.addEventListener('click', ev => {
       saveGame(g.id); render(); break;
     }
     case 'subdone': ui.sub = false; render(); break;
+    case 'alllog': ui.allLog = !ui.allLog; render(); break;
     case 'stat': {
       if (!ui.sel) break; const k = el.dataset.k; addEvent(g, { p:ui.sel, k });
       const p = playerName(ui.sel); toast('#' + p.no + ' ' + p.name + '　' + STAT[k]); break;
     }
     case 'opp': addEvent(g, { p:'opp', k:'o' + el.dataset.v }); toast('相手 +' + el.dataset.v); break;
     case 'undo': if (g.events.length){ g.events.pop(); saveGame(g.id); render(); toast('1つ戻しました'); } break;
-    case 'delev': g.events.splice(+el.dataset.i, 1); saveGame(g.id); render(); toast('削除しました'); break;
+    case 'delev': { const e = g.events[+el.dataset.i]; if (!e) break;
+      const who = e.p === 'opp' ? '相手' : '#' + playerName(e.p).no + ' ' + playerName(e.p).name;
+      if (!confirm(qLabel(e.q) + '　' + who + '　' + (e.p === 'opp' ? '+' + e.k.slice(1) + '点' : STAT[e.k]) + '\nこの記録を削除しますか？')) break; }
+      g.events.splice(+el.dataset.i, 1); saveGame(g.id); render(); toast('削除しました'); break;
     case 'delgame': if (confirm('この試合の記録をすべて削除します。よろしいですか？')){ deleteGame(g.id); ui.gameId = null; render(); toast('試合を削除しました'); } break;
     case 'player': ui.playerId = el.dataset.id; render(); window.scrollTo(0, 0); break;
     case 'plback': ui.playerId = null; render(); break;
